@@ -1,17 +1,35 @@
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0,maximum-scale=1.0, user-scalable=no">
-  <title>打工人的简历</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>我的简历</title>
   <style>
-    html, body { margin: 0; height: 100%; }
-    body { display: flex; flex-direction: column; }
-    #container { flex: 1; width: 100%; overflow: auto; background: #525659; }
+    html, body { margin: 0; height: 100%; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #525659; }
+    .toolbar {
+      height: 48px; line-height: 48px; padding: 0 16px; color: #fff;
+      background: #323639; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .toolbar a { color: #fff; text-decoration: none; }
+    .toolbar a:hover { color: #4da3ff; }
+    #controls button { padding: 6px 12px; cursor: pointer; }
+    #pageInfo { min-width: 110px; text-align: center; }
+    #container { width: 100%; height: calc(100% - 48px); overflow: auto; }
     canvas { display: block; margin: 12px auto; box-shadow: 0 2px 12px rgba(0,0,0,.4); }
   </style>
-  <div>'🏠' 您可以返回首页<a href="../">返回首页</a> <br></div>
 </head>
 <body>
+  <div class="toolbar">
+    <a href="../">🏠 返回首页</a>
+    <div id="controls">
+      <button id="prev">上一页</button>
+      <span id="pageInfo">— / —</span>
+      <button id="next">下一页</button>
+      <button id="zoomOut">−</button>
+      <button id="zoomIn">＋</button>
+    </div>
+    <a href="../file/简历.pdf" download>⬇ 下载简历</a>
+  </div>
   <div id="container"></div>
 
   <script src="pdf.min.js"></script>
@@ -20,14 +38,12 @@
 
     const url = '../file/简历.pdf';
     const container = document.getElementById('container');
-    const scale = 1.2;
+    const pageInfo = document.getElementById('pageInfo');
+    const canvases = [];
+    let pdfDoc = null, pageNum = 1, scale = 1.2;
 
-    pdfjsLib.getDocument(url).promise.then(pdf => {
-      const jobs = [];
-      for (let i = 1; i <= pdf.numPages; i++) jobs.push(pdf.getPage(i));
-      return Promise.all(jobs).then(pages => pages);
-    }).then(pages => {
-      pages.forEach(page => {
+    function renderPage(num) {
+      pdfDoc.getPage(num).then(page => {
         const viewport = page.getViewport({ scale });
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d');
@@ -37,9 +53,42 @@
         canvas.style.width = viewport.width + 'px';
         canvas.style.height = viewport.height + 'px';
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        page.render({ canvasContext: ctx, viewport });
-        container.appendChild(canvas);
+        page.render({ canvasContext: ctx, viewport }).promise.then(() => {
+          container.innerHTML = '';
+          container.appendChild(canvas);
+          pageInfo.textContent = num + ' / ' + pdfDoc.numPages;
+          container.scrollTop = 0;
+        });
       });
+    }
+
+    function renderAll() {
+      container.innerHTML = '';
+      for (let i = 1; i <= pdfDoc.numPages; i++) {
+        pdfDoc.getPage(i).then(page => {
+          const viewport = page.getViewport({ scale });
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          const dpr = window.devicePixelRatio || 1;
+          canvas.width = viewport.width * dpr;
+          canvas.height = viewport.height * dpr;
+          canvas.style.width = viewport.width + 'px';
+          canvas.style.height = viewport.height + 'px';
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          page.render({ canvasContext: ctx, viewport });
+          container.appendChild(canvas);
+          pageInfo.textContent = '1 / ' + pdfDoc.numPages;
+        });
+      }
+    }
+
+    pdfjsLib.getDocument(url).promise.then(pdf => {
+      pdfDoc = pdf;
+      renderAll(); // 一次性渲染全部页面；若简历页数多，可改用 renderPage 翻页
+      document.getElementById('prev').onclick = () => { if (pageNum > 1) renderPage(--pageNum); };
+      document.getElementById('next').onclick = () => { if (pageNum < pdfDoc.numPages) renderPage(++pageNum); };
+      document.getElementById('zoomIn').onclick  = () => { scale += 0.2; renderAll(); };
+      document.getElementById('zoomOut').onclick = () => { if (scale > 0.4) { scale -= 0.2; renderAll(); } };
     }).catch(err => {
       container.innerHTML = '<p style="color:#fff;padding:20px;">加载失败：' + err.message + '</p>';
     });
